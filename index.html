@@ -1,0 +1,532 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Golaco — Live Football Scores, Stats &amp; Matchday Pulse</title>
+  <script src="https://sdk.minepi.com/pi-sdk.js"></script>
+  <style>
+    :root {
+      --bg: #090D16;
+      --surface: #111827;
+      --card: #161F33;
+      --border: #243049;
+      --emerald: #10B981;
+      --emerald-dim: rgba(16, 185, 129, 0.14);
+      --cyan: #38BDF8;
+      --gold: #F59E0B;
+      --red: #EF4444;
+      --text: #F8FAFC;
+      --muted: #94A3B8;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { background: #05080F; color: var(--text); display: flex; justify-content: center; min-height: 100vh; }
+    .shell { width: 100%; max-width: 440px; background: var(--bg); min-height: 100vh; padding-bottom: 82px; position: relative; box-shadow: 0 0 36px rgba(0,0,0,0.6); }
+
+    /* Header */
+    header { background: var(--surface); border-bottom: 1px solid var(--border); padding: 13px 16px; display: flex; justify-content: space-between; align-items: center; position: sticky; top: 0; z-index: 30; }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .brand-icon { width: 34px; height: 34px; border-radius: 10px; background: linear-gradient(135deg, #064E3B, var(--emerald)); display: grid; place-items: center; font-weight: 900; font-size: 17px; color: #fff; box-shadow: 0 0 12px rgba(16,185,129,0.35); }
+    .brand h1 { font-size: 17px; font-weight: 800; letter-spacing: -0.3px; }
+    .brand small { font-size: 10px; color: var(--emerald); display: block; font-weight: 600; }
+    .pi-btn { background: var(--emerald); color: #042F2E; border: none; padding: 7px 13px; border-radius: 999px; font-size: 12px; font-weight: 800; cursor: pointer; }
+    .pi-btn.authed { background: var(--emerald-dim); color: var(--emerald); border: 1px solid var(--emerald); }
+
+    /* Live Ticker & Filters */
+    .ticker { background: #0D1424; border-bottom: 1px solid var(--border); padding: 8px 16px; display: flex; justify-content: space-between; align-items: center; font-size: 11px; color: var(--muted); }
+    .live-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--emerald); margin-right: 6px; animation: pulse 1.4s infinite; }
+    @keyframes pulse { 0%,100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.35; transform: scale(1.25); } }
+
+    .pad { padding: 14px 16px; }
+    .status-tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; background: var(--surface); padding: 4px; border-radius: 12px; border: 1px solid var(--border); margin-bottom: 12px; }
+    .s-tab { background: none; border: none; color: var(--muted); padding: 8px 4px; border-radius: 9px; font-size: 11px; font-weight: 700; cursor: pointer; }
+    .s-tab.active { background: var(--emerald); color: #042F2E; }
+
+    .search-box { width: 100%; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface); color: var(--text); font-size: 13px; margin-bottom: 10px; }
+    .chips { display: flex; gap: 7px; overflow-x: auto; padding-bottom: 8px; margin-bottom: 10px; scrollbar-width: none; }
+    .chips::-webkit-scrollbar { display: none; }
+    .chip { background: var(--surface); border: 1px solid var(--border); color: var(--muted); padding: 6px 11px; border-radius: 999px; font-size: 11px; font-weight: 700; white-space: nowrap; cursor: pointer; }
+    .chip.active { background: var(--emerald-dim); color: var(--emerald); border-color: var(--emerald); }
+
+    /* Match Cards */
+    .league-hdr { font-size: 11px; font-weight: 800; color: var(--cyan); text-transform: uppercase; letter-spacing: 0.5px; margin: 12px 0 8px; display: flex; align-items: center; gap: 6px; }
+    .match-card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 12px 14px; margin-bottom: 10px; cursor: pointer; transition: border-color 0.15s; }
+    .match-card:hover { border-color: var(--emerald); }
+    .m-top { display: flex; justify-content: space-between; align-items: center; font-size: 11px; margin-bottom: 8px; color: var(--muted); }
+    .badge-live { background: var(--emerald-dim); color: var(--emerald); font-weight: 800; padding: 2px 8px; border-radius: 6px; }
+    .badge-ft { background: rgba(148,163,184,0.15); color: var(--muted); font-weight: 700; padding: 2px 8px; border-radius: 6px; }
+    .badge-up { background: rgba(56,189,248,0.14); color: var(--cyan); font-weight: 700; padding: 2px 8px; border-radius: 6px; }
+    .pin-btn { background: none; border: none; font-size: 15px; cursor: pointer; color: var(--muted); }
+    .pin-btn.pinned { color: var(--gold); }
+    .team-row { display: flex; justify-content: space-between; align-items: center; padding: 4px 0; font-size: 14px; font-weight: 700; }
+    .score-num { font-size: 16px; font-weight: 900; color: #fff; min-width: 22px; text-align: right; }
+    .score-live { color: var(--emerald); }
+    .m-foot { display: flex; justify-content: space-between; margin-top: 8px; padding-top: 7px; border-top: 1px solid rgba(255,255,255,0.06); font-size: 11px; color: var(--muted); }
+
+    /* Detail View */
+    .section { display: none; }
+    .section.active { display: block; }
+    .scoreboard { background: linear-gradient(160deg, #0D1B2A 0%, #132A2E 100%); border: 1px solid var(--border); border-radius: 16px; padding: 16px; text-align: center; margin-bottom: 12px; }
+    .sb-grid { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 10px; margin: 12px 0; }
+    .sb-team { font-size: 14px; font-weight: 800; }
+    .sb-score { font-size: 28px; font-weight: 900; color: var(--emerald); letter-spacing: 1px; }
+    .d-tabs { display: flex; gap: 6px; margin-bottom: 12px; }
+    .d-tab { flex: 1; background: var(--surface); border: 1px solid var(--border); color: var(--muted); padding: 8px; border-radius: 10px; font-size: 12px; font-weight: 700; cursor: pointer; }
+    .d-tab.active { background: var(--emerald); color: #042F2E; border-color: var(--emerald); }
+
+    .panel { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 14px; margin-bottom: 12px; }
+    .ev-row { display: flex; justify-content: space-between; padding: 7px 0; border-bottom: 1px solid rgba(255,255,255,0.05); font-size: 12px; }
+    .stat-bar-wrap { margin-bottom: 10px; }
+    .stat-labels { display: flex; justify-content: space-between; font-size: 12px; font-weight: 700; margin-bottom: 4px; }
+    .bar-bg { height: 7px; background: #243049; border-radius: 999px; overflow: hidden; display: flex; }
+    .bar-home { background: var(--emerald); height: 100%; }
+    .bar-away { background: var(--cyan); height: 100%; }
+
+    .motm-btn { width: 100%; text-align: left; background: var(--surface); border: 1px solid var(--border); color: var(--text); padding: 9px 12px; border-radius: 10px; margin-bottom: 7px; font-size: 12px; font-weight: 700; display: flex; justify-content: space-between; cursor: pointer; }
+    .motm-btn.voted { border-color: var(--gold); background: rgba(245,158,11,0.12); color: var(--gold); }
+
+    /* Standings Table */
+    table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    th { text-align: left; color: var(--muted); padding: 8px 4px; border-bottom: 1px solid var(--border); }
+    td { padding: 9px 4px; border-bottom: 1px solid rgba(255,255,255,0.05); }
+
+    /* Bottom Nav */
+    nav { position: fixed; bottom: 0; width: 100%; max-width: 440px; background: var(--surface); border-top: 1px solid var(--border); display: flex; justify-content: space-around; padding: 9px 0 11px; z-index: 40; }
+    nav button { background: none; border: none; color: var(--muted); font-size: 11px; font-weight: 700; display: flex; flex-direction: column; align-items: center; gap: 3px; cursor: pointer; }
+    nav button.active { color: var(--emerald); }
+    .toast { position: fixed; top: 66px; left: 50%; transform: translateX(-50%); background: var(--emerald); color: #042F2E; padding: 8px 16px; border-radius: 999px; font-size: 12px; font-weight: 800; z-index: 60; display: none; }
+  </style>
+</head>
+<body>
+<div class="shell">
+  <div id="toast" class="toast"></div>
+
+  <header>
+    <div class="brand">
+      <div class="brand-icon">G</div>
+      <div>
+        <h1>Golaco</h1>
+        <small>livescores.pi • Real-Time Matchday</small>
+      </div>
+    </div>
+    <button id="piAuthBtn" class="pi-btn" onclick="signInPi()">π Sign in</button>
+  </header>
+
+  <div class="ticker">
+    <span><span class="live-dot"></span><strong id="liveCountText">4 Live Matches</strong> • Auto-Sync</span>
+    <span id="userLabel">Guest Fan</span>
+  </div>
+
+  <!-- TAB 1: SCORES -->
+  <div id="sec-scores" class="section active pad">
+    <div class="status-tabs">
+      <button class="s-tab active" onclick="setStatusFilter('ALL', this)">All (8)</button>
+      <button class="s-tab" onclick="setStatusFilter('LIVE', this)">🔴 Live (4)</button>
+      <button class="s-tab" onclick="setStatusFilter('UPCOMING', this)">Upcoming</button>
+      <button class="s-tab" onclick="setStatusFilter('PINNED', this)">⭐ Pinned</button>
+    </div>
+
+    <input id="searchBox" class="search-box" placeholder="Search team, league, or fixture..." oninput="renderMatches()" />
+
+    <div class="chips" id="leagueChips">
+      <button class="chip active" onclick="setLeague('All', this)">All Leagues</button>
+      <button class="chip" onclick="setLeague('Premier League', this)">🏴󠁧󠁢󠁥󠁮󠁧󠁿 Premier League</button>
+      <button class="chip" onclick="setLeague('Champions League', this)">🏆 Champions League</button>
+      <button class="chip" onclick="setLeague('NPFL', this)">🇳🇬 NPFL</button>
+      <button class="chip" onclick="setLeague('La Liga', this)">🇪🇸 La Liga</button>
+      <button class="chip" onclick="setLeague('AFCON / Intl', this)">🌍 AFCON / Intl</button>
+    </div>
+
+    <div id="matchesContainer"></div>
+  </div>
+
+  <!-- MATCH DETAIL VIEW -->
+  <div id="sec-detail" class="section pad">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+      <button class="chip" onclick="navTo('scores')">← All Matches</button>
+      <button class="chip" style="color:var(--emerald);border-color:var(--emerald);" onclick="shareMatch()">📤 Share Score</button>
+    </div>
+    <div id="detailBox"></div>
+  </div>
+
+  <!-- TAB 2: STANDINGS -->
+  <div id="sec-tables" class="section pad">
+    <h2 style="font-size:16px;margin-bottom:10px;">Live League Standings</h2>
+    <div class="chips">
+      <button class="chip active" onclick="renderTable('PL', this)">Premier League</button>
+      <button class="chip" onclick="renderTable('NPFL', this)">🇳🇬 NPFL</button>
+      <button class="chip" onclick="renderTable('LALIGA', this)">La Liga</button>
+    </div>
+    <div class="panel" id="tableBox"></div>
+  </div>
+
+  <!-- TAB 3: FAN PULSE -->
+  <div id="sec-pulse" class="section pad">
+    <div class="panel">
+      <h2 style="font-size:16px;margin-bottom:4px;">🔥 Pioneer Matchday Pulse</h2>
+      <p style="font-size:12px;color:var(--muted);margin-bottom:12px;">Live goal reactions &amp; matchday banter across the Pi ecosystem.</p>
+      <div style="display:flex;gap:8px;margin-bottom:12px;">
+        <input id="globalChatInput" class="search-box" style="margin:0;" placeholder="Drop a live match reaction..." />
+        <button class="pi-btn" onclick="postGlobalReaction()">Send</button>
+      </div>
+      <div id="globalPulseFeed"></div>
+    </div>
+  </div>
+
+  <nav>
+    <button class="active" onclick="navTo('scores', this)"><span>⚽</span>Scores</button>
+    <button onclick="navTo('tables', this)"><span>📊</span>Tables</button>
+    <button onclick="navTo('pulse', this)"><span>💬</span>Fan Pulse</button>
+  </nav>
+</div>
+
+<script>
+  const APP_STUDIO_LOGIN_URL = "https://backend.appstudio-u7cm9zhmha0ruwv8.piappengine.com/pi/auth/v1/login";
+  let verifiedUser = null;
+  let sessionToken = null;
+  let statusFilter = "ALL";
+  let leagueFilter = "All";
+  let activeMatch = null;
+  const pinnedIds = new Set([1, 3]);
+
+  const matches = [
+    {
+      id: 1, league: "Premier League", flag: "🏴󠁧󠁢󠁥󠁮󠁧󠁿", status: "LIVE", minute: "74'",
+      home: "Arsenal", away: "Liverpool", hScore: 2, aScore: 2,
+      events: ["14' ⚽ Saka (Arsenal)", "33' ⚽ Salah (Liverpool)", "58' ⚽ Odegaard (Arsenal)", "69' ⚽ Diaz (Liverpool)"],
+      stats: { possH: 54, possA: 46, shotsH: 7, shotsA: 6, cornersH: 6, cornersA: 5, xgH: "1.94", xgA: "1.81" },
+      motm: [{ name: "Bukayo Saka", votes: 42 }, { name: "Mohamed Salah", votes: 39 }, { name: "Martin Odegaard", votes: 21 }],
+      chat: [{ user: "@tunde_lagos", text: "What a second half! Saka is unplayable today 🔥" }]
+    },
+    {
+      id: 2, league: "Champions League", flag: "🏆", status: "LIVE", minute: "61'",
+      home: "Real Madrid", away: "Bayern Munich", hScore: 1, aScore: 0,
+      events: ["22' 🟨 Kimmich (Bayern)", "49' ⚽ Vinicius Jr (Real Madrid)"],
+      stats: { possH: 48, possA: 52, shotsH: 5, shotsA: 4, cornersH: 4, cornersA: 7, xgH: "1.42", xgA: "1.15" },
+      motm: [{ name: "Vinicius Jr", votes: 55 }, { name: "Jude Bellingham", votes: 31 }, { name: "Jamal Musiala", votes: 18 }],
+      chat: [{ user: "@kwame_gh", text: "Vini Jr in Champions League nights is automatic!" }]
+    },
+    {
+      id: 3, league: "NPFL", flag: "🇳🇬", status: "LIVE", minute: "82'",
+      home: "Rivers United", away: "Enyimba FC", hScore: 2, aScore: 1,
+      events: ["19' ⚽ Andy Okpe (Rivers Utd)", "44' ⚽ Joseph Atule (Enyimba)", "77' ⚽ Nyima Nwagua (Rivers Utd)"],
+      stats: { possH: 56, possA: 44, shotsH: 6, shotsA: 3, cornersH: 8, cornersA: 3, xgH: "1.75", xgA: "0.92" },
+      motm: [{ name: "Nyima Nwagua", votes: 34 }, { name: "Andy Okpe", votes: 27 }, { name: "Joseph Atule", votes: 19 }],
+      chat: [{ user: "@ph_pioneer", text: "Pride of Rivers! Hold that lead till full time 💪🔵" }]
+    },
+    {
+      id: 4, league: "AFCON / Intl", flag: "🌍", status: "LIVE", minute: "39'",
+      home: "Nigeria", away: "Ghana", hScore: 1, aScore: 1,
+      events: ["12' ⚽ Victor Osimhen (Nigeria)", "28' ⚽ Mohammed Kudus (Ghana)"],
+      stats: { possH: 51, possA: 49, shotsH: 4, shotsA: 4, cornersH: 3, cornersA: 3, xgH: "1.10", xgA: "1.05" },
+      motm: [{ name: "Victor Osimhen", votes: 61 }, { name: "Mohammed Kudus", votes: 58 }, { name: "Ademola Lookman", votes: 29 }],
+      chat: [{ user: "@abujaboy", text: "Jollof derby never disappoints! Osimhen vs Kudus 🔥" }]
+    },
+    {
+      id: 5, league: "La Liga", flag: "🇪🇸", status: "UPCOMING", minute: "20:00",
+      home: "FC Barcelona", away: "Atletico Madrid", hScore: "-", aScore: "-",
+      events: ["Kickoff at 20:00 Local Time • Estadi Olímpic"],
+      stats: { possH: 50, possA: 50, shotsH: 0, shotsA: 0, cornersH: 0, cornersA: 0, xgH: "0.00", xgA: "0.00" },
+      motm: [{ name: "Lamine Yamal", votes: 24 }, { name: "Antoine Griezmann", votes: 15 }],
+      chat: []
+    },
+    {
+      id: 6, league: "Premier League", flag: "🏴󠁧󠁢󠁥󠁮󠁧󠁿", status: "UPCOMING", minute: "21:00",
+      home: "Manchester City", away: "Chelsea", hScore: "-", aScore: "-",
+      events: ["Kickoff at 21:00 Local Time • Etihad Stadium"],
+      stats: { possH: 50, possA: 50, shotsH: 0, shotsA: 0, cornersH: 0, cornersA: 0, xgH: "0.00", xgA: "0.00" },
+      motm: [{ name: "Erling Haaland", votes: 30 }, { name: "Cole Palmer", votes: 28 }],
+      chat: []
+    },
+    {
+      id: 7, league: "NPFL", flag: "🇳🇬", status: "FINISHED", minute: "FT",
+      home: "Remo Stars", away: "Rangers Intl", hScore: 1, aScore: 0,
+      events: ["64' ⚽ Sikiru Alimi (Remo Stars)"],
+      stats: { possH: 58, possA: 42, shotsH: 5, shotsA: 2, cornersH: 6, cornersA: 2, xgH: "1.30", xgA: "0.54" },
+      motm: [{ name: "Sikiru Alimi", votes: 41 }],
+      chat: []
+    },
+    {
+      id: 8, league: "Champions League", flag: "🏆", status: "FINISHED", minute: "FT",
+      home: "Inter Milan", away: "Bayer Leverkusen", hScore: 2, aScore: 1,
+      events: ["18' ⚽ Lautaro Martinez", "52' ⚽ Florian Wirtz", "85' ⚽ Nicolo Barella"],
+      stats: { possH: 47, possA: 53, shotsH: 6, shotsA: 5, cornersH: 5, cornersA: 6, xgH: "1.66", xgA: "1.48" },
+      motm: [{ name: "Nicolo Barella", votes: 49 }],
+      chat: []
+    }
+  ];
+
+  const tablesData = {
+    PL: [
+      { pos: 1, team: "Liverpool", p: 16, gd: "+21", pts: 39 },
+      { pos: 2, team: "Arsenal", p: 16, gd: "+18", pts: 36 },
+      { pos: 3, team: "Chelsea", p: 16, gd: "+16", pts: 34 },
+      { pos: 4, team: "Manchester City", p: 16, gd: "+12", pts: 31 }
+    ],
+    NPFL: [
+      { pos: 1, team: "Remo Stars", p: 17, gd: "+13", pts: 34 },
+      { pos: 2, team: "Rivers United", p: 17, gd: "+11", pts: 32 },
+      { pos: 3, team: "Enyimba FC", p: 17, gd: "+8", pts: 29 },
+      { pos: 4, team: "Rangers Intl", p: 17, gd: "+6", pts: 27 }
+    ],
+    LALIGA: [
+      { pos: 1, team: "FC Barcelona", p: 17, gd: "+27", pts: 40 },
+      { pos: 2, team: "Real Madrid", p: 17, gd: "+20", pts: 38 },
+      { pos: 3, team: "Atletico Madrid", p: 17, gd: "+16", pts: 36 }
+    ]
+  };
+
+  const globalPulse = [
+    { user: "@amaka_pi", time: "2m ago", text: "GOAL! Diaz equalizes for Liverpool at the Emirates! 2-2 🔥⚽" },
+    { user: "@kofi_tema", time: "5m ago", text: "Nigeria vs Ghana is end-to-end right now, pure entertainment!" },
+    { user: "@rivers_fan", time: "9m ago", text: "Rivers United 2-1 Enyimba! Port Harcourt stadium is rocking!" }
+  ];
+
+  function showToast(msg) {
+    const t = document.getElementById("toast");
+    t.textContent = msg;
+    t.style.display = "block";
+    setTimeout(() => { t.style.display = "none"; }, 2800);
+  }
+
+  function onIncompletePaymentFound(payment) {
+    console.log("Incomplete payment:", payment);
+  }
+
+  async function signInPi() {
+    const btn = document.getElementById("piAuthBtn");
+    try {
+      if (!window.Pi) {
+        showToast("Open in Pi Browser to sign in with Pi");
+        return;
+      }
+      btn.textContent = "Connecting...";
+      await window.Pi.init({ version: "2.0" });
+      const auth = await window.Pi.authenticate(["username"], onIncompletePaymentFound);
+      const res = await fetch(APP_STUDIO_LOGIN_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ accessToken: auth.accessToken })
+      });
+      if (!res.ok) throw new Error("Auth HTTP " + res.status);
+      const data = await res.json();
+      sessionToken = data.sessionToken;
+      verifiedUser = data.user;
+      btn.textContent = "π @" + verifiedUser.username;
+      btn.classList.add("authed");
+      document.getElementById("userLabel").textContent = "Verified: @" + verifiedUser.username;
+      showToast("Signed in as @" + verifiedUser.username);
+    } catch (e) {
+      btn.textContent = "π Sign in";
+      showToast("Sign-in note: " + (e.message || "Cancelled"));
+    }
+  }
+
+  function setStatusFilter(st, el) {
+    statusFilter = st;
+    document.querySelectorAll(".s-tab").forEach(b => b.classList.remove("active"));
+    el.classList.add("active");
+    renderMatches();
+  }
+
+  function setLeague(lg, el) {
+    leagueFilter = lg;
+    document.querySelectorAll("#leagueChips .chip").forEach(c => c.classList.remove("active"));
+    el.classList.add("active");
+    renderMatches();
+  }
+
+  function togglePin(e, id) {
+    e.stopPropagation();
+    if (pinnedIds.has(id)) pinnedIds.delete(id);
+    else pinnedIds.add(id);
+    renderMatches();
+  }
+
+  function renderMatches() {
+    const q = document.getElementById("searchBox").value.toLowerCase();
+    const list = matches.filter(m => {
+      const matchStatus = statusFilter === "ALL" || (statusFilter === "PINNED" ? pinnedIds.has(m.id) : m.status === statusFilter);
+      const matchLeague = leagueFilter === "All" || m.league === leagueFilter;
+      const matchQuery = m.home.toLowerCase().includes(q) || m.away.toLowerCase().includes(q) || m.league.toLowerCase().includes(q);
+      return matchStatus && matchLeague && matchQuery;
+    });
+
+    const box = document.getElementById("matchesContainer");
+    if (!list.length) {
+      box.innerHTML = `<div class="panel" style="text-align:center;color:var(--muted);font-size:13px;">No fixtures match this filter.</div>`;
+      return;
+    }
+
+    box.innerHTML = "";
+    list.forEach(m => {
+      const badgeClass = m.status === "LIVE" ? "badge-live" : m.status === "FINISHED" ? "badge-ft" : "badge-up";
+      const scoreClass = m.status === "LIVE" ? "score-num score-live" : "score-num";
+      const isPin = pinnedIds.has(m.id);
+      const card = document.createElement("div");
+      card.className = "match-card";
+      card.innerHTML = `
+        <div class="m-top">
+          <span>${m.flag} ${m.league}</span>
+          <div style="display:flex;align-items:center;gap:8px;">
+            <span class="${badgeClass}">${m.status === "LIVE" ? "● " + m.minute : m.minute}</span>
+            <button class="pin-btn ${isPin ? "pinned" : ""}" onclick="togglePin(event, ${m.id})">${isPin ? "★" : "☆"}</button>
+          </div>
+        </div>
+        <div class="team-row"><span>${m.home}</span><span class="${scoreClass}">${m.hScore}</span></div>
+        <div class="team-row"><span>${m.away}</span><span class="${scoreClass}">${m.aScore}</span></div>
+        <div class="m-foot">
+          <span>xG: ${m.stats.xgH} - ${m.stats.xgA}</span>
+          <span style="color:var(--emerald);font-weight:700;">Match Center →</span>
+        </div>`;
+      card.onclick = () => openMatchDetail(m.id);
+      box.appendChild(card);
+    });
+  }
+
+  function openMatchDetail(id) {
+    activeMatch = matches.find(m => m.id === id);
+    if (!activeMatch) return;
+    const m = activeMatch;
+    document.querySelectorAll(".section").forEach(s => s.classList.remove("active"));
+    document.getElementById("sec-detail").classList.add("active");
+
+    document.getElementById("detailBox").innerHTML = `
+      <div class="scoreboard">
+        <div style="font-size:11px;color:var(--cyan);font-weight:700;">${m.flag} ${m.league} • ${m.minute}</div>
+        <div class="sb-grid">
+          <div class="sb-team">${m.home}</div>
+          <div class="sb-score">${m.hScore} : ${m.aScore}</div>
+          <div class="sb-team">${m.away}</div>
+        </div>
+        <div style="font-size:11px;color:var(--muted);">xG ${m.stats.xgH} — ${m.stats.xgA}</div>
+      </div>
+
+      <div class="d-tabs">
+        <button class="d-tab active" onclick="switchDTab('events', this)">Events &amp; MOTM</button>
+        <button class="d-tab" onclick="switchDTab('stats', this)">Live Stats</button>
+        <button class="d-tab" onclick="switchDTab('chat', this)">Fan Room (${m.chat.length})</button>
+      </div>
+
+      <div id="dt-events">
+        <div class="panel">
+          <div style="font-size:12px;font-weight:800;color:var(--emerald);margin-bottom:6px;">Match Timeline</div>
+          ${m.events.map(ev => `<div class="ev-row"><span>${ev}</span></div>`).join("")}
+        </div>
+        <div class="panel">
+          <div style="font-size:12px;font-weight:800;color:var(--gold);margin-bottom:8px;">⭐ Vote Man of the Match</div>
+          ${m.motm.map((p, idx) => `<button class="motm-btn" onclick="voteMotm(${idx}, this)"><span>${p.name}</span><span>${p.votes} votes</span></button>`).join("")}
+        </div>
+      </div>
+
+      <div id="dt-stats" class="panel" style="display:none;">
+        ${renderStatBar("Possession %", m.stats.possH, m.stats.possA)}
+        ${renderStatBar("Shots on Target", m.stats.shotsH, m.stats.shotsA)}
+        ${renderStatBar("Corner Kicks", m.stats.cornersH, m.stats.cornersA)}
+      </div>
+
+      <div id="dt-chat" class="panel" style="display:none;">
+        <div style="display:flex;gap:6px;margin-bottom:10px;">
+          <input id="matchChatInput" class="search-box" style="margin:0;" placeholder="React to this match..." />
+          <button class="pi-btn" onclick="postMatchChat()">Post</button>
+        </div>
+        ${m.chat.map(c => `<div class="ev-row"><span><strong style="color:var(--emerald);">${c.user}:</strong> ${c.text}</span></div>`).join("") || "<p style='font-size:12px;color:var(--muted);'>No reactions yet. Start the matchday chant!</p>"}
+      </div>
+    `;
+  }
+
+  function renderStatBar(label, h, a) {
+    const total = (h + a) || 1;
+    const hPct = Math.round((h / total) * 100);
+    return `
+      <div class="stat-bar-wrap">
+        <div class="stat-labels"><span>${h}</span><span style="color:var(--muted);">${label}</span><span>${a}</span></div>
+        <div class="bar-bg"><div class="bar-home" style="width:${hPct}%;"></div><div class="bar-away" style="width:${100 - hPct}%;"></div></div>
+      </div>`;
+  }
+
+  function switchDTab(tab, el) {
+    ["events", "stats", "chat"].forEach(t => document.getElementById("dt-" + t).style.display = (t === tab ? "block" : "none"));
+    document.querySelectorAll(".d-tab").forEach(b => b.classList.remove("active"));
+    el.classList.add("active");
+  }
+
+  function voteMotm(idx, btn) {
+    if (!activeMatch) return;
+    activeMatch.motm[idx].votes += 1;
+    openMatchDetail(activeMatch.id);
+    showToast("Vote counted for " + activeMatch.motm[idx].name + "!");
+  }
+
+  function postMatchChat() {
+    const inp = document.getElementById("matchChatInput");
+    const txt = inp.value.trim();
+    if (!txt || !activeMatch) return;
+    const uname = verifiedUser ? "@" + verifiedUser.username : "@pioneer_fan";
+    activeMatch.chat.unshift({ user: uname, text: txt });
+    openMatchDetail(activeMatch.id);
+    switchDTab("chat", document.querySelectorAll(".d-tab")[2]);
+  }
+
+  function shareMatch() {
+    if (!activeMatch) return;
+    const msg = `${activeMatch.home} ${activeMatch.hScore} - ${activeMatch.aScore} ${activeMatch.away} (${activeMatch.minute}) live on livescores.pi!`;
+    if (window.Pi && window.Pi.openShareDialog) {
+      window.Pi.openShareDialog("Golaco Live Score", msg);
+    } else {
+      showToast("Score copied: " + msg);
+    }
+  }
+
+  function renderTable(key, el) {
+    if (el) {
+      document.querySelectorAll("#sec-tables .chip").forEach(c => c.classList.remove("active"));
+      el.classList.add("active");
+    }
+    const rows = tablesData[key] || tablesData.PL;
+    document.getElementById("tableBox").innerHTML = `
+      <table>
+        <thead><tr><th>#</th><th>Club</th><th>P</th><th>GD</th><th>PTS</th></tr></thead>
+        <tbody>
+          ${rows.map(r => `<tr><td><strong style="color:var(--emerald);">${r.pos}</strong></td><td><strong>${r.team}</strong></td><td>${r.p}</td><td>${r.gd}</td><td><strong style="color:var(--gold);">${r.pts}</strong></td></tr>`).join("")}
+        </tbody>
+      </table>`;
+  }
+
+  function renderPulse() {
+    document.getElementById("globalPulseFeed").innerHTML = globalPulse.map(p => `
+      <div class="ev-row" style="flex-direction:column;gap:3px;">
+        <div style="display:flex;justify-content:space-between;font-size:11px;">
+          <strong style="color:var(--emerald);">${p.user}</strong>
+          <span style="color:var(--muted);">${p.time}</span>
+        </div>
+        <div style="font-size:13px;">${p.text}</div>
+      </div>`).join("");
+  }
+
+  function postGlobalReaction() {
+    const inp = document.getElementById("globalChatInput");
+    const txt = inp.value.trim();
+    if (!txt) return;
+    const uname = verifiedUser ? "@" + verifiedUser.username : "@pioneer_fan";
+    globalPulse.unshift({ user: uname, time: "Just now", text: txt });
+    inp.value = "";
+    renderPulse();
+    showToast("Reaction posted!");
+  }
+
+  function navTo(tab, btn) {
+    document.querySelectorAll(".section").forEach(s => s.classList.remove("active"));
+    document.getElementById("sec-" + tab).classList.add("active");
+    if (btn) {
+      document.querySelectorAll("nav button").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+    }
+    if (tab === "tables") renderTable("PL");
+    if (tab === "pulse") renderPulse();
+  }
+
+  renderMatches();
+</script>
+</body>
+</html>
